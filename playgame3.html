@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Whisper Dungeon: Eerie Edition</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #050505; /* 更深沉的黑色 */
+            color: #e0e0e0;
+            font-family: 'Courier New', Courier, monospace; /* 更有詭異感的字體 */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 30px rgba(100, 0, 100, 0.2);
+            border: 2px solid #333;
+            border-radius: 4px;
+            background: #0a0a0a;
+            width: 100%;
+            height: 100%;
+            max-width: 800px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            cursor: crosshair; /* 鼠標變成準心 */
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 15px;
+            left: 0;
+            pointer-events: none;
+            z-index: 5;
+            width: 100%;
+            display: flex;
+            justify-content: space-around;
+            padding: 0 10px;
+            box-sizing: border-box;
+        }
+
+        .hud-text {
+            font-size: 16px;
+            font-weight: bold;
+            color: #a0a0a0;
+            text-shadow: 1px 1px 2px #000;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: 1px solid #333;
+        }
+
+        .hud-target {
+            color: #ff69b4; /* 目標顏色特別標記 */
+            border-color: #ff69b4;
+        }
+
+        #level-indicator {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 40px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 0 0 15px #ff69b4;
+            opacity: 0;
+            transition: opacity 0.8s;
+            pointer-events: none;
+            z-index: 5;
+            text-align: center;
+            width: 100%;
+        }
+
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(5, 5, 5, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        h1 {
+            color: #8a2be2; /* 詭異的紫色 */
+            text-shadow: 0 0 10px #8a2be2;
+            margin-bottom: 10px;
+            font-size: 26px;
+            text-align: center;
+            letter-spacing: 2px;
+        }
+
+        p {
+            color: #888;
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        input[type="text"] {
+            padding: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #8a2be2;
+            border-radius: 4px;
+            background: #111;
+            color: #fff;
+            font-size: 16px;
+            outline: none;
+            text-align: center;
+            width: 80%;
+            max-width: 300px;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 15px;
+        }
+
+        button {
+            padding: 12px 30px;
+            border: 1px solid #8a2be2;
+            color: #fff;
+            font-size: 18px;
+            cursor: pointer;
+            background: #220022;
+            transition: all 0.3s;
+        }
+
+        button:active {
+            background: #8a2be2;
+            color: #000;
+        }
+
+        #leaderboard-box {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid #333;
+            padding: 10px;
+            margin-bottom: 15px;
+            width: 80%;
+            max-width: 300px;
+            display: none; 
+            max-height: 30vh;
+            overflow-y: auto;
+        }
+        
+        .leaderboard-title { color: #aaa; text-align: center; font-weight: bold; margin-bottom: 5px; }
+        .leaderboard-row { display: flex; justify-content: space-between; font-size: 12px; color: #666; border-bottom: 1px solid #222; padding: 2px 0;}
+        .leaderboard-row.current-player { color: #8a2be2; }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    
+    <div id="ui-layer">
+        <div class="hud-text">LVL <span id="level">1</span></div>
+        <div class="hud-text hud-target">剩餘: <span id="target-count">15</span></div>
+        <div class="hud-text">TIME <span id="timer">30</span></div>
+    </div>
+
+    <div id="level-indicator"></div>
+
+    <div id="overlay">
+        <h1>WHISPER DUNGEON</h1>
+        <p>點擊怪物以消除詛咒。<br>每過一關，艾莉絲會變得更加...赤裸。<br>倒數歸零即可通關。</p>
+        
+        <input type="text" id="playerNameInput" placeholder="輸入名字" maxlength="10" autocomplete="off">
+        
+        <div id="leaderboard-box">
+            <div class="leaderboard-title">🏆 排行榜</div>
+            <div id="leaderboard-content"></div>
+        </div>
+
+        <div class="btn-group">
+            <button id="btn-start" onclick="startGame()">開始儀式</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const levelEl = document.getElementById('level');
+const targetCountEl = document.getElementById('target-count'); // 修改為剩餘數量顯示
+const timerEl = document.getElementById('timer');
+const overlay = document.getElementById('overlay');
+const levelIndicator = document.getElementById('level-indicator');
+const nameInput = document.getElementById('playerNameInput');
+const leaderboardBox = document.getElementById('leaderboard-box');
+const leaderboardContent = document.getElementById('leaderboard-content');
+
+// Game State
+let gameRunning = false;
+let currentLevel = 1;
+let totalScore = 0; // 用於排行榜的總分
+let enemiesRemaining = 15; // 當關還需要打的數量
+let initialTarget = 15;
+let timeLeft = 30;
+let lastTime = Date.now();
+let enemies = [];
+let particles = [];
+let currentName = "";
+const margin = 50;
+
+// Audio System (僅保留打擊音效，無背景音樂)
+let audioCtx = null;
+
+function initAudio() {
+    if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+    }
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+}
+
+// 鬼異風格打擊音效
+function playEerieHitSound() {
+    if (!audioCtx) return;
+
+    const now = audioCtx.currentTime;
+
+    // 1. 空靈的擊打聲 (正弦波快速下降)
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(800, now);
+    osc.frequency.exponentialRampToValueAtTime(100, now + 0.3);
+    
+    gain.gain.setValueAtTime(0.3, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+    
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    
+    osc.start(now);
+    osc.stop(now + 0.3);
+
+    // 2. 殘餘的嗡嗡聲 (模擬鬼魂呼嘯)
+    const osc2 = audioCtx.createOscillator();
+    const gain2 = audioCtx.createGain();
+    
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(150, now);
+    osc2.frequency.linearRampToValueAtTime(120, now + 0.4);
+    
+    gain2.gain.setValueAtTime(0.1, now);
+    gain2.gain.linearRampToValueAtTime(0, now + 0.4);
+    
+    osc2.connect(gain2);
+    gain2.connect(audioCtx.destination);
+    
+    osc2.start(now);
+    osc2.stop(now + 0.4);
+}
+
+// --- GAME LOGIC ---
+
+let alice = {
+    x: 100, y: 300, width: 100, height: 200
+};
+
+function saveScore(name, score) {
+    if (!name) name = "Unknown";
+    let scores = JSON.parse(localStorage.getItem('dungeon_scores')) || [];
+    scores.push({ name: name, score: score, date: new Date().toISOString() });
+    scores.sort((a, b) => b.score - a.score);
+    scores = scores.slice(0, 50);
+    localStorage.setItem('dungeon_scores', JSON.stringify(scores));
+}
+
+function displayLeaderboard(highScore) {
+    let scores = JSON.parse(localStorage.getItem('dungeon_scores')) || [];
+    leaderboardContent.innerHTML = "";
+    const topScores = scores.slice(0, 10);
+    topScores.forEach((entry, index) => {
+        const row = document.createElement('div');
+        row.className = "leaderboard-row";
+        if (entry.name === currentName && entry.score === highScore) {
+            row.classList.add("current-player");
+        }
+        row.innerHTML = `
+            <span>#${index + 1} ${entry.name}</span>
+            <span>${entry.score}</span>
+        `;
+        leaderboardContent.appendChild(row);
+    });
+    leaderboardBox.style.display = "block";
+}
+
+nameInput.addEventListener("keyup", function(event) {
+    if (event.key === "Enter") startGame();
+});
+
+// 繪製艾莉絲 (邏輯不變，保留原有代碼)
+function drawAlice(level) {
+    const x = alice.x;
+    const y = alice.y;
+    const skinColor = '#ffe0bd';
+    const dressColor = '#2c3e50';
+    const laceColor = '#a0a0a0'; // 改為灰色調
+
+    ctx.save();
+    ctx.translate(x, y);
+    
+    ctx.fillStyle = '#5c3a21';
+    ctx.beginPath(); ctx.ellipse(50, -10, 30, 40, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = skinColor;
+    ctx.beginPath(); ctx.ellipse(50, 0, 20, 25, 0, 0, Math.PI * 2); ctx.fill();
+    
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.arc(42, -5, 3, 0, Math.PI*2); ctx.arc(58, -5, 3, 0, Math.PI*2); ctx.fill(); // 眼睛變大變黑
+    ctx.fillStyle = skinColor;
+    ctx.fillRect(45, 20, 10, 10);
+
+    ctx.beginPath(); ctx.moveTo(30, 30); ctx.lineTo(70, 30); ctx.lineTo(65, 140); ctx.lineTo(35, 140); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = skinColor; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(30, 30); ctx.lineTo(10, 80); ctx.moveTo(70, 30); ctx.lineTo(90, 80); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(35, 140); ctx.lineTo(25, 210); ctx.moveTo(65, 140); ctx.lineTo(75, 210); ctx.stroke();
+
+    if (level === 1) {
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(50, -10, 35, 15, 0, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = dressColor; ctx.beginPath(); ctx.moveTo(20, 20); ctx.lineTo(80, 20); ctx.lineTo(90, 210); ctx.lineTo(10, 210); ctx.fill();
+    } else if (level === 2) {
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(40, 55, 10, 0, Math.PI*2); ctx.arc(60, 55, 10, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(25, 110); ctx.quadraticCurveTo(50, 180, 75, 110); ctx.lineTo(70, 140); ctx.lineTo(30, 140); ctx.fill();
+    } else if (level === 3) {
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(40, 55, 10, 0, Math.PI*2); ctx.arc(60, 55, 10, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(35, 110); ctx.quadraticCurveTo(50, 130, 65, 110); ctx.lineTo(60, 140); ctx.lineTo(40, 140); ctx.fill();
+    } else if (level === 4) {
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(35, 110); ctx.quadraticCurveTo(50, 130, 65, 110); ctx.lineTo(60, 140); ctx.lineTo(40, 140); ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawEnemy(enemy) {
+    ctx.save();
+    ctx.translate(enemy.x + enemy.width/2, enemy.y + enemy.height/2);
+    // 改為深紅色，更像血
+    ctx.fillStyle = '#550000';
+    ctx.beginPath(); ctx.arc(0, 0, enemy.radius, 0, Math.PI*2); ctx.fill();
+    // 眼睛發光
+    ctx.fillStyle = '#ffaaaa'; ctx.beginPath(); ctx.arc(-5, -5, 3, 0, Math.PI*2); ctx.arc(5, -5, 3, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+}
+
+function drawParticles() {
+    particles.forEach((p, i) => {
+        p.x += p.vx; p.y += p.vy; p.life--;
+        // 粒子變為深紫色
+        ctx.fillStyle = `rgba(138, 43, 226, ${p.life/20})`;
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+        if (p.life <= 0) particles.splice(i, 1);
+    });
+}
+
+function createParticles(x, y) {
+    for(let i=0; i<15; i++) {
+        particles.push({ x: x, y: y, vx: (Math.random() - 0.5) * 15, vy: (Math.random() - 0.5) * 15, life: 25, size: Math.random() * 6 + 2 });
+    }
+}
+
+function spawnEnemy() {
+    const size = 40;
+    const x = Math.random() * (canvas.width - size - margin * 2) + margin;
+    const y = Math.random() * (canvas.height - size - margin * 2) + margin;
+    // 速度稍微加快一點
+    const speed = 1.5 + currentLevel * 0.5;
+    const vx = (Math.random() - 0.5) * speed;
+    const vy = (Math.random() - 0.5) * speed;
+    enemies.push({ x: x, y: y, width: size, height: size, radius: size/2, vx: vx, vy: vy });
+}
+
+function updateGame() {
+    if (!gameRunning) return;
+    
+    const now = Date.now();
+    if (now - lastTime > 1000) {
+        timeLeft--;
+        timerEl.innerText = timeLeft;
+        lastTime = now;
+        if (timeLeft <= 0) gameOver();
+    }
+    
+    // 保持屏幕上有一定數量的敵人
+    if (enemies.length < 3 + currentLevel && Math.random() < 0.05) spawnEnemy();
+    
+    enemies.forEach((enemy) => {
+        enemy.x += enemy.vx; 
+        enemy.y += enemy.vy;
+        if (enemy.x <= margin || enemy.x + enemy.width >= canvas.width - margin) enemy.vx *= -1;
+        if (enemy.y <= margin || enemy.y + enemy.height >= canvas.height - margin) enemy.vy *= -1;
+    });
+    
+    if (enemiesRemaining <= 0) nextLevel();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    gradient.addColorStop(0, '#1a051a'); // 紫黑漸層
+    gradient.addColorStop(1, '#000000');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    drawAlice(alice.level);
+    enemies.forEach(enemy => drawEnemy(enemy));
+    drawParticles();
+    updateGame();
+    
+    if (gameRunning) {
+        requestAnimationFrame(draw);
+    }
+}
+
+canvas.addEventListener('mousedown', (e) => handleInput(e.clientX, e.clientY));
+canvas.addEventListener('touchstart', (e) => {
+    if(e.touches.length > 0) {
+        e.preventDefault();
+        const touchX = e.touches[0].clientX;
+        const touchY = e.touches[0].clientY;
+        handleInput(touchX, touchY);
+    }
+}, {passive: false});
+
+function handleInput(inputX, inputY) {
+    if (!gameRunning) return;
+    
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    
+    const mouseX = (inputX - rect.left) * scaleX;
+    const mouseY = (inputY - rect.top) * scaleY;
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        let enemy = enemies[i];
+        const ex = enemy.x + enemy.width / 2;
+        const ey = enemy.y + enemy.height / 2;
+        const hitRadius = enemy.radius * 2.5; 
+
+        const dx = mouseX - ex;
+        const dy = mouseY - ey;
+        const distance = Math.sqrt(dx*dx + dy*dy);
+        
+        if (distance < hitRadius) {
+            hitEnemy(enemy, i);
+            break; 
+        }
+    }
+}
+
+function hitEnemy(enemy, index) {
+    playEerieHitSound(); // 播放鬼異音效
+    createParticles(enemy.x + enemy.width/2, enemy.y + enemy.height/2);
+    enemies.splice(index, 1);
+    totalScore++;
+    
+    // 更新倒數邏輯
+    enemiesRemaining--;
+    targetCountEl.innerText = enemiesRemaining;
+    
+    // 視覺反饋：數字閃爍
+    targetCountEl.parentElement.style.borderColor = '#fff';
+    setTimeout(() => { targetCountEl.parentElement.style.borderColor = '#ff69b4'; }, 100);
+}
+
+function nextLevel() {
+    if (currentLevel >= 5) { gameWin(); return; }
+    gameRunning = false;
+    
+    levelEl.innerText = currentLevel + 1;
+    levelIndicator.style.opacity = 1;
+    levelIndicator.innerText = "LEVEL " + (currentLevel + 1);
+    levelIndicator.style.color = "#a0a0a0"; // 更沉悶的顏色
+    alice.level++;
+    
+    setTimeout(() => {
+        levelIndicator.style.opacity = 0;
+        currentLevel++;
+        // 下一關目標遞增
+        initialTarget = 15 + currentLevel * 5;
+        enemiesRemaining = initialTarget;
+        
+        targetCountEl.innerText = enemiesRemaining;
+        timeLeft = 30;
+        levelEl.innerText = currentLevel;
+        timerEl.innerText = timeLeft;
+        
+        gameRunning = true;
+        draw();
+    }, 2000);
+}
+
+function startGame() {
+    initAudio(); // 啟動音頻上下文
+    
+    currentName = nameInput.value.trim();
+    if (!currentName) { alert("請輸入名字！"); nameInput.focus(); return; }
+    
+    gameRunning = true; 
+    currentLevel = 1; 
+    totalScore = 0; 
+    initialTarget = 15;
+    enemiesRemaining = initialTarget;
+    timeLeft = 30; 
+    alice.level = 1;
+    
+    enemies = []; 
+    particles = [];
+    
+    levelEl.innerText = currentLevel; 
+    targetCountEl.innerText = enemiesRemaining; // 設定初始倒數
+    timerEl.innerText = timeLeft;
+    
+    leaderboardBox.style.display = "none";
+    overlay.style.display = 'none';
+    lastTime = Date.now();
+    
+    draw();
+}
+
+function gameOver() {
+    gameRunning = false; 
+    saveScore(currentName, totalScore); 
+    displayLeaderboard(totalScore);
+    overlay.style.display = 'flex';
+    overlay.querySelector('h1').innerText = "FAILED";
+    overlay.querySelector('p').innerHTML = `儀式失敗<br>等級: ${currentLevel}<br>總擊殺: ${totalScore}`;
+    overlay.querySelector('#btn-start').innerText = "重新開始";
+}
+
+function gameWin() {
+    gameRunning = false; 
+    saveScore(currentName, totalScore); 
+    displayLeaderboard(totalScore);
+    overlay.style.display = 'flex';
+    overlay.querySelector('h1').innerText = "TRUTH REVEALED";
+    overlay.querySelector('p').innerHTML = `你看到了艾莉絲的真面目<br>總擊殺: ${totalScore}`;
+    overlay.querySelector('#btn-start').innerText = "再玩一次";
+}
+
+// 初始繪製
+drawAlice(1);
+
+</script>
+</body>
+</html>
